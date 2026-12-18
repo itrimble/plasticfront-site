@@ -107,6 +107,14 @@ class Deployment(unittest.TestCase):
         self.assertIn("Captured", self.html)
         self.assertIn("<em>", self.html)
 
+    def test_visible_action_labels_are_the_accessible_names(self):
+        actions = [b for b in self.page.tags("button") if b.get("class") in {"cta", "theater"}]
+        self.assertEqual(len(actions), 5)
+        for button in actions:
+            self.assertEqual(button.get("aria-haspopup"), "dialog")
+            # Use the visible duration, wave count and name in their displayed order.
+            self.assertFalse({"aria-label", "aria-labelledby"}.intersection(button))
+
     def test_media_budgets_and_controls(self):
         for path in ("red-cap-wide.mp4", "red-cap-tall.mp4", "saturday-lawn.m4a"):
             self.assertIn(b"ftyp", (ROOT / "media" / path).read_bytes()[:20])
