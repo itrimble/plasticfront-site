@@ -13,6 +13,17 @@ async page => {
   const key = value => page.keyboard.press(value)
   const button = name => page.getByRole('button', {name, exact: true})
   const modal = page.locator('dialog')
+  const readImage = async locator => {
+    await locator.waitFor({state: 'visible'})
+    const image = await locator.elementHandle()
+    try {
+      await page.waitForFunction(i => i.complete && i.naturalWidth && i.currentSrc === i.src,
+        image, {timeout: 10000})
+      return await image.evaluate(async i => { await i.decode(); return i.currentSrc })
+    } finally {
+      await image.dispose()
+    }
+  }
   const open = async trigger => {
     await trigger.focus()
     await key('Enter')
@@ -30,11 +41,16 @@ async page => {
       await page.goto(url, {waitUntil: 'networkidle'})
       requireTrue(await page.evaluate(() => {
         const video = document.querySelector('.monitor video')
-        return video.paused && !video.currentSrc && document.querySelector('audio').paused &&
+        return video.paused && !video.currentSrc && video.networkState !== video.NETWORK_NO_SOURCE &&
+          !video.querySelector('source') && document.querySelector('audio').paused &&
           document.documentElement.scrollWidth === innerWidth
       }), 'Motion, sound or width on first load')
       await button('Play gameplay').click()
       await page.waitForFunction(() => document.querySelector('.monitor video').currentTime > .05)
+      requireTrue(await page.locator('.monitor video').evaluate(v => {
+        const types = Array.from(v.querySelectorAll('source'), s => s.type)
+        return types.join(',') === 'video/webm,video/mp4' && !v.error
+      }), 'Both video formats should be available after playback starts')
       await button('Pause gameplay').click()
       await button('Sound off · Play Saturday Lawn').click()
       await page.waitForFunction(() => document.querySelector('audio').currentTime > .05)
@@ -60,7 +76,7 @@ async page => {
       await page.getByRole('link', {name: 'Battlefields', exact: true}).click()
       for (const map of await page.locator('.theater').all()) {
         const dismiss = await open(map)
-        await modal.locator('img').evaluate(i => i.decode())
+        await readImage(modal.locator('img'))
         await dismiss()
       }
       for (const defender of await page.locator('.roster button').all()) {
@@ -68,7 +84,7 @@ async page => {
         for (const tier of await page.locator('.upgrades button').all()) {
           await tier.click()
           await button('Rotate unit right').click()
-          await page.locator('.turntable img').evaluate(i => i.decode())
+          await readImage(page.locator('.turntable img'))
           requireTrue(await tier.getAttribute('aria-pressed') === 'true', 'Preview selection')
         }
         await button('Base unit').click()
@@ -77,7 +93,7 @@ async page => {
       const shots = new Set()
       for (let i = 0; i < 9; i++) {
         await key('ArrowRight')
-        shots.add(await modal.locator('img').evaluate(async img => { await img.decode(); return img.currentSrc }))
+        shots.add(await readImage(modal.locator('img')))
         requireTrue((await modal.locator('em').innerText()).includes('Captured'), 'Missing caption')
       }
       requireTrue(shots.size === 9, 'Gallery navigation')

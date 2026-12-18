@@ -81,7 +81,7 @@ class Deployment(unittest.TestCase):
             for key in ("aria-controls", "aria-labelledby", "aria-describedby"):
                 for name in node.get(key, "").split():
                     self.assertIn(name, ids)
-            for key in ("href", "src", "data-src", "poster"):
+            for key in ("href", "src", "data-src", "data-webm", "data-mp4", "poster"):
                 if key not in node:
                     continue
                 value = node[key]
@@ -115,6 +115,13 @@ class Deployment(unittest.TestCase):
             # Use the visible duration, wave count and name in their displayed order.
             self.assertFalse({"aria-label", "aria-labelledby"}.intersection(button))
 
+    def test_preview_has_no_empty_source_elements(self):
+        for source in self.page.tags("source"):
+            self.assertTrue(source.get("src") or source.get("srcset"), "Source has no URL")
+        video, = self.page.tags("video")
+        self.assertNotIn("src", video)
+        self.assertFalse(self.page.tags("source"), "Attach preview formats only on playback")
+
     def test_media_budgets_and_controls(self):
         for path in ("red-cap-wide.mp4", "red-cap-tall.mp4", "saturday-lawn.m4a"):
             self.assertIn(b"ftyp", (ROOT / "media" / path).read_bytes()[:20])
@@ -124,7 +131,9 @@ class Deployment(unittest.TestCase):
             for node in self.page.tags(tag):
                 self.assertNotIn("autoplay", node)
                 self.assertEqual(node.get("preload"), "none")
-        self.assertEqual({s["data-src"] for s in self.page.tags("source")}, {"media/field.mp4", "media/field.webm"})
+        video, = self.page.tags("video")
+        self.assertEqual(video.get("data-webm"), "media/field.webm")
+        self.assertEqual(video.get("data-mp4"), "media/field.mp4")
         for ext in ("webm", "mp4"):
             size = (ROOT / "media" / f"field.{ext}").stat().st_size
             self.assertTrue(0 < size < 3_000_000)
